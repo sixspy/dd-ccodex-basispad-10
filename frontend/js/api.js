@@ -37,6 +37,8 @@ window.BasisAPI = (function () {
     fundingLedgers: () => req("/api/funding/ledgers"),
     createFunding: (body) => req("/api/funding/snapshots", { method: "POST", body: JSON.stringify(body) }),
     accrueFunding: (id) => req("/api/funding/snapshots/" + id + "/accrue", { method: "POST" }),
+    voidFunding: (id) => req("/api/funding/snapshots/" + id + "/void", { method: "POST" }),
+    audit: (action) => req("/api/audit" + (action ? "?action=" + encodeURIComponent(action) : "")),
     marks: () => req("/api/marks"),
     mtm: () => req("/api/marks/mtm"),
     upsertMark: (body) => req("/api/marks/upsert", { method: "POST", body: JSON.stringify(body) }),

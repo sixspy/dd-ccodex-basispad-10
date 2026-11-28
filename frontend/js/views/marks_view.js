@@ -1,8 +1,16 @@
 window.MarksView = {
-  props: ["rows", "mtm", "instruments"],
+  props: ["rows", "mtm", "instruments", "batches"],
   emits: ["refresh"],
   data() {
     return { form: { instrument_id: "", mark: "", index_price: "" }, err: "" };
+  },
+  computed: {
+    official() {
+      return (this.batches || []).find((b) => b.official === 1 && b.status === "official") || null;
+    },
+    locked() {
+      return (this.batches || []).find((b) => b.status === "locked") || null;
+    },
   },
   methods: {
     async save() {
@@ -19,6 +27,14 @@ window.MarksView = {
   },
   template: `
   <div>
+    <div class="panel" v-if="official || locked">
+      <h3>盯市快照门禁</h3>
+      <p class="meta">
+        <span v-if="locked">锁定批次 {{ locked.code }} 在册：标记价写入被拒（封批窗口，后端强制）。</span>
+        <span v-if="official">官方期 {{ official.code }} 在册：盯市以官方批次快照为口径。</span>
+        官方期费率作废互斥属资金费率/结算封批两页，不在本页改写。
+      </p>
+    </div>
     <div class="panel">
       <h3>更新标记价</h3>
       <div class="form-grid">

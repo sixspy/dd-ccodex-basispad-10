@@ -77,4 +77,6 @@ button.btn.danger { background: var(--danger); color: #2b0d0d; }
 .tag.warn { background: #3a3020; color: var(--warn); }
 .tag.bad { background: #3a2020; color: var(--danger); }
 .err { color: var(--danger); font-size: 13px; margin-top: 8px; }
+tr.reject td { color: var(--warn); }
+tr.reject td:first-child::before { content: "⛔ "; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }

@@ -8,10 +8,16 @@ from pydantic import BaseModel
 
 from auth import current_user, require_roles
 from db import audit, connect, row_to_dict
-from locks import acquire_lock, release_lock
+from locks import VOID_MUTEX_KEY, acquire_lock, acquire_mutex_or_reject, release_lock
 from policies import assert_writable_role, settle_batch_code, unrealized_pnl
 
 router = APIRouter(prefix="/api/settle", tags=["settle"])
+
+
+def _accrued_ledgers(conn):
+    return conn.execute(
+        "SELECT * FROM funding_ledgers WHERE status='accrued' ORDER BY sleeve_id, instrument_id"
+    ).fetchall()
 
 
 class BatchBody(BaseModel):
@@ -116,33 +122,68 @@ def lock_batch(bid: int, user=Depends(require_roles("admin", "trader"))):
 
 @router.post("/batches/{bid}/promote")
 def promote_batch(bid: int, user=Depends(require_roles("admin"))):
-    """正式升正：同事务写 official；影子升正由题面另实现。"""
+    """正式升正：同事务写 official，并把在册 accrued 费率台账落 settled。
+
+    与费率作废共用「官方期费率作废互斥」：锁内做官方期与费率态同核，
+    官方与费率状态锁内双写、跨表核销账实；两路单胜，败方零正式改。
+    """
     assert_writable_role(user["role"])
-    resource = f"settle:{bid}"
     with connect() as conn:
-        acquire_lock(conn, resource, user["username"], "promote")
+        holder = acquire_mutex_or_reject(
+            conn, user["username"], "promote_settle",
+            user["username"], "settle_batch", bid, audit,
+        )
         try:
             row = conn.execute("SELECT * FROM settle_batches WHERE id=?", (bid,)).fetchone()
             if not row:
                 raise HTTPException(404, "批次不存在")
             if row["status"] != "locked":
                 raise HTTPException(409, "仅 locked 可升正")
-            # 旧官方降版
-            conn.execute(
-                "UPDATE settle_batches SET official=0 WHERE official=1"
-            )
+            # 同核：官方期在册且费率仍 accrued，结算条目须与台账逐行核销（双向）
+            ledgers = _accrued_ledgers(conn)
+            items = conn.execute("SELECT * FROM settle_items WHERE batch_id=?", (bid,)).fetchall()
+            item_map = {(i["sleeve_id"], i["instrument_id"]): i["funding_payment"] for i in items}
+            ledger_sum: dict[tuple[int, int], float] = {}
+            ledger_code: dict[tuple[int, int], str] = {}
+            for l in ledgers:
+                key = (l["sleeve_id"], l["instrument_id"])
+                ledger_sum[key] = ledger_sum.get(key, 0.0) + l["payment"]
+                ledger_code.setdefault(key, l["code"])
+            for key in set(item_map) | set(ledger_sum):
+                it_pay = item_map.get(key, 0.0)
+                acc_pay = ledger_sum.get(key, 0.0)
+                if round(it_pay, 10) == round(acc_pay, 10):
+                    continue
+                code = ledger_code.get(key, f"sleeve={key[0]}/inst={key[1]}")
+                detail = (
+                    f"争用核销：费率行 {code}(accrued) 合计={round(acc_pay, 10)}，"
+                    f"结算条目 funding_payment={round(it_pay, 10)}，账实不符。\n"
+                    "取舍：拒写升正，正式区零改；立册须重新生成结算条目以对齐台账。"
+                )
+                audit(conn, user["username"], "promote_rejected", "settle_batch", bid, detail)
+                conn.commit()
+                raise HTTPException(409, f"费率台账与结算条目不核销: {code}，禁止升正")
+            # 旧官方降版 + 新官方升正 + 费率台账/快照同事务转 settled（锁内双写）
+            conn.execute("UPDATE settle_batches SET official=0 WHERE official=1")
             conn.execute(
                 "UPDATE settle_batches SET status='official', official=1, version=version+1 WHERE id=?",
                 (bid,),
             )
+            conn.execute("UPDATE funding_ledgers SET status='settled' WHERE status='accrued'")
+            # 快照态在同一事务内由台账态推导，杜绝“台账已清而快照仍 accrued”的分叉
             conn.execute(
-                "UPDATE funding_ledgers SET status='settled' WHERE status='accrued'"
+                "UPDATE funding_snapshots SET status='settled'"
+                " WHERE status='accrued'"
+                " AND id IN (SELECT snapshot_id FROM funding_ledgers WHERE status='settled')"
             )
-            audit(conn, user["username"], "promote", "settle_batch", bid, row["code"])
+            audit(
+                conn, user["username"], "promote", "settle_batch", bid,
+                f"{row['code']} funding_rows={len(ledgers)} 锁内双写 official+funding_settled",
+            )
             conn.commit()
-            return {"ok": True, "status": "official", "official": 1}
+            return {"ok": True, "status": "official", "official": 1, "funding_rows": len(ledgers)}
         finally:
-            release_lock(conn, resource, user["username"])
+            release_lock(conn, VOID_MUTEX_KEY, holder)
             conn.commit()
 
 

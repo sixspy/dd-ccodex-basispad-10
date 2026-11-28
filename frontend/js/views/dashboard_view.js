@@ -14,6 +14,15 @@ window.DashboardView = {
       <h3>产品骨架</h3>
       <p class="meta">量化纸面台按永续标的与策略簿下单撮合，资金费率与标记价同源入账，结算封批与强平队列互锁。</p>
     </div>
+    <div class="panel">
+      <h3>官方期费率作废互斥</h3>
+      <p class="meta">
+        官方结算在册：<b>{{ (summary && summary.official_settle_batches) ?? '-' }}</b> 批；
+        在册 accrued 费率行：<b>{{ (summary && summary.accrued_funding_ledgers) ?? '-' }}</b> 行；
+        官方期拒写痕：<b>{{ (summary && summary.void_reject_logs) ?? '-' }}</b> 条。
+        存在官方结算时，已计提费率的作废整笔拒写，正式费率状态零改；升正与作废两路单胜。
+      </p>
+    </div>
   </div>`,
   computed: {
     cards() {

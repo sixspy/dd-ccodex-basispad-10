@@ -32,6 +32,12 @@ def summary(user=Depends(current_user)):
             "SELECT COUNT(*) c FROM settle_batches WHERE official=1"
         ).fetchone()["c"]
         wallet_bal = conn.execute("SELECT COALESCE(SUM(balance),0) s FROM wallets").fetchone()["s"]
+        accrued_funding = conn.execute(
+            "SELECT COUNT(*) c FROM funding_ledgers WHERE status='accrued'"
+        ).fetchone()["c"]
+        void_rejects = conn.execute(
+            "SELECT COUNT(*) c FROM audit_logs WHERE action='void_rejected'"
+        ).fetchone()["c"]
         upnl = 0.0
         for p in conn.execute("SELECT * FROM positions WHERE qty != 0").fetchall():
             mark = conn.execute(
@@ -48,6 +54,8 @@ def summary(user=Depends(current_user)):
             "draft_funding": draft_funding,
             "locked_settle_batches": locked_settle,
             "official_settle_batches": official_settle,
+            "accrued_funding_ledgers": accrued_funding,
+            "void_reject_logs": void_rejects,
             "wallet_balance_sum": wallet_bal,
             "aggregate_upnl": upnl,
         }

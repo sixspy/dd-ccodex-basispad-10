@@ -157,10 +157,10 @@ createApp({
       <SleevesView v-else-if="page==='sleeves'" :rows="sleeves" @refresh="refresh" />
       <TicketsView v-else-if="page==='tickets'" :rows="tickets" :instruments="instruments" :sleeves="sleeves" @refresh="refresh" />
       <FillsView v-else-if="page==='fills'" :rows="fills" />
-      <FundingView v-else-if="page==='funding'" :snapshots="fundingSnapshots" :ledgers="fundingLedgers" :instruments="instruments" @refresh="refresh" />
-      <MarksView v-else-if="page==='marks'" :rows="marks" :mtm="mtm" :instruments="instruments" @refresh="refresh" />
+      <FundingView v-else-if="page==='funding'" :snapshots="fundingSnapshots" :ledgers="fundingLedgers" :instruments="instruments" :batches="batches" @refresh="refresh" />
+      <MarksView v-else-if="page==='marks'" :rows="marks" :mtm="mtm" :instruments="instruments" :batches="batches" @refresh="refresh" />
       <MarginView v-else-if="page==='margin'" :states="marginStates" :liqs="liqs" :sleeves="sleeves" @refresh="refresh" />
-      <SettleView v-else-if="page==='settle'" :batches="batches" @refresh="refresh" />
+      <SettleView v-else-if="page==='settle'" :batches="batches" :ledgers="fundingLedgers" @refresh="refresh" />
       <RiskView v-else-if="page==='risk'" :limits="riskLimits" :requests="riskRequests" :sleeves="sleeves" @refresh="refresh" />
       <WalletsView v-else-if="page==='wallets'" :wallets="wallets" :txs="walletTxs" @refresh="refresh" />
       <HistoryView v-else-if="page==='history'" :events="events" />
